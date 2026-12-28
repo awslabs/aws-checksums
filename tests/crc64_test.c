@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0.
  */
 
+#include "test_random.h"
+
 #include <aws/checksums/checksums.h>
 #include <aws/checksums/crc.h>
 #include <aws/checksums/private/crc64_priv.h>
@@ -237,3 +239,49 @@ static int s_test_crc64nvme_combine_large(struct aws_allocator *allocator, void 
     return AWS_OP_SUCCESS;
 }
 AWS_TEST_CASE(test_crc64nvme_combine_large, s_test_crc64nvme_combine_large)
+
+static int s_test_crc64nvme_combine_random(struct aws_allocator *allocator, void *ctx) {
+    (void)ctx;
+    uint64_t rng = TEST_RANDOM_SEED;
+
+    /* combining the checksums of two halves of a buffer must equal the checksum of the whole buffer */
+    enum { MAX_LEN = 4096 };
+    uint8_t *data = aws_mem_acquire(allocator, MAX_LEN);
+    for (size_t i = 0; i < MAX_LEN; ++i) {
+        data[i] = (uint8_t)test_random_u64(&rng);
+    }
+    for (size_t i = 0; i < 5000; ++i) {
+        const size_t total = (size_t)(test_random_u64(&rng) % (MAX_LEN + 1));
+        const size_t offset = (size_t)(test_random_u64(&rng) % (MAX_LEN - total + 1));
+        const size_t len1 = (size_t)(test_random_u64(&rng) % (total + 1));
+        const size_t len2 = total - len1;
+        const uint8_t *input = data + offset;
+        const uint64_t expected = aws_checksums_crc64nvme(input, (int)total, 0);
+        const uint64_t crc1 = aws_checksums_crc64nvme(input, (int)len1, 0);
+        const uint64_t crc2 = aws_checksums_crc64nvme(input + len1, (int)len2, 0);
+        ASSERT_HEX_EQUALS(expected, aws_checksums_crc64nvme_combine(crc1, crc2, len2));
+        ASSERT_HEX_EQUALS(expected, aws_checksums_crc64nvme_combine_sw(crc1, crc2, len2));
+    }
+    aws_mem_release(allocator, data);
+
+    for (size_t i = 0; i < 20000; ++i) {
+        const uint64_t crc1 = (uint64_t)test_random_u64(&rng);
+        const uint64_t crc2 = (uint64_t)test_random_u64(&rng);
+        const uint64_t len2 = test_random_length(&rng);
+
+        /* the implementation picked for this cpu must match the C implementation */
+        const uint64_t expected = aws_checksums_crc64nvme_combine_sw(crc1, crc2, len2);
+        ASSERT_HEX_EQUALS(expected, aws_checksums_crc64nvme_combine(crc1, crc2, len2));
+
+        /* The implementations share lookup tables, so also check that the tables are consistent for lengths that are
+         * too large to checksum for real: shifting by a then b must equal shifting by a + b. */
+        if (len2 > 0) {
+            const uint64_t a = test_random_u64(&rng) % len2;
+            const uint64_t b = len2 - a;
+            ASSERT_HEX_EQUALS(
+                expected, aws_checksums_crc64nvme_combine_sw(aws_checksums_crc64nvme_combine_sw(crc1, 0, a), crc2, b));
+        }
+    }
+    return AWS_OP_SUCCESS;
+}
+AWS_TEST_CASE(test_crc64nvme_combine_random, s_test_crc64nvme_combine_random)
