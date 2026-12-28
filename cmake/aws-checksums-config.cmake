@@ -1,3 +1,7 @@
+include(CMakeFindDependencyMacro)
+
+find_dependency(aws-c-common)
+
 macro(aws_load_targets type)
     include(${CMAKE_CURRENT_LIST_DIR}/${type}/@PROJECT_NAME@-targets.cmake)
 endmacro()
