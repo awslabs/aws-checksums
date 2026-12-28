@@ -70,6 +70,15 @@ static uint64_t s_crc64nvme_bitwise(uint64_t crc1, uint64_t crc2, uint64_t len2)
     return s_bitwise(0x9A6C9329AC4BC9B5ULL, crc1, crc2, len2);
 }
 
+/* These look redundant, but the address of a dllimport function can't be used in a static initializer (MSVC C4232). */
+static uint64_t s_crc64nvme_sw(uint64_t crc1, uint64_t crc2, uint64_t len2) {
+    return aws_checksums_crc64nvme_combine_sw(crc1, crc2, len2);
+}
+
+static uint64_t s_crc64nvme_dispatched(uint64_t crc1, uint64_t crc2, uint64_t len2) {
+    return aws_checksums_crc64nvme_combine(crc1, crc2, len2);
+}
+
 struct combine_variant {
     const char *name;
     combine_fn *fn;
@@ -97,10 +106,7 @@ static const struct combine_algorithm s_algorithms[] = {
     {
         .name = "crc64nvme",
         .crc_mask = UINT64_MAX,
-        .variants =
-            {{"bitwise", s_crc64nvme_bitwise},
-             {"sw", aws_checksums_crc64nvme_combine_sw},
-             {"dispatched", aws_checksums_crc64nvme_combine}},
+        .variants = {{"bitwise", s_crc64nvme_bitwise}, {"sw", s_crc64nvme_sw}, {"dispatched", s_crc64nvme_dispatched}},
     },
 };
 
