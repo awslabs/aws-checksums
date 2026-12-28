@@ -277,6 +277,39 @@ static int s_test_crc32_combine(struct aws_allocator *allocator, void *ctx) {
 }
 AWS_TEST_CASE(test_crc32_combine, s_test_crc32_combine)
 
+static int s_test_crc32_combine_large(struct aws_allocator *allocator, void *ctx) {
+    (void)ctx;
+    /* split a real buffer at various points, so that len2 has many different non-zero nibbles */
+    const size_t total = 1024 * 1024 + 4321;
+    uint8_t *data = aws_mem_acquire(allocator, total);
+    for (size_t i = 0; i < total; ++i) {
+        data[i] = (uint8_t)((i * 31) ^ (i >> 8));
+    }
+    const uint32_t expected = aws_checksums_crc32(data, (int)total, 0);
+    const size_t splits[] = {0, 1, 15, 16, 17, 255, 4096, 65535, 65536, 0xABCDE, total - 1, total};
+    for (size_t i = 0; i < AWS_ARRAY_SIZE(splits); ++i) {
+        const size_t len2 = total - splits[i];
+        const uint32_t crc1 = aws_checksums_crc32(data, (int)splits[i], 0);
+        const uint32_t crc2 = aws_checksums_crc32(data + splits[i], (int)len2, 0);
+        ASSERT_HEX_EQUALS(expected, aws_checksums_crc32_combine(crc1, crc2, len2));
+        ASSERT_HEX_EQUALS(expected, aws_checksums_crc32_combine_sw(crc1, crc2, len2));
+    }
+    aws_mem_release(allocator, data);
+
+    /* len2 too large to checksum for real: shifting by a then b must equal shifting by a + b */
+    const uint64_t lengths[] = {UINT32_MAX, 1ULL << 32, (5ULL << 40) + 12345, 0x7EDCBA9876543210ULL};
+    for (size_t i = 0; i < AWS_ARRAY_SIZE(lengths); ++i) {
+        const uint64_t a = lengths[i];
+        const uint64_t b = 0x123456789ULL;
+        const uint32_t in_two_steps =
+            aws_checksums_crc32_combine_sw(aws_checksums_crc32_combine_sw(expected, 0, a), 0, b);
+        ASSERT_HEX_EQUALS(in_two_steps, aws_checksums_crc32_combine_sw(expected, 0, a + b));
+        ASSERT_HEX_EQUALS(in_two_steps, aws_checksums_crc32_combine(expected, 0, a + b));
+    }
+    return AWS_OP_SUCCESS;
+}
+AWS_TEST_CASE(test_crc32_combine_large, s_test_crc32_combine_large)
+
 static int s_test_crc32c_combine(struct aws_allocator *allocator, void *ctx) {
     (void)ctx;
 
@@ -317,3 +350,36 @@ static int s_test_crc32c_combine(struct aws_allocator *allocator, void *ctx) {
     return AWS_OP_SUCCESS;
 }
 AWS_TEST_CASE(test_crc32c_combine, s_test_crc32c_combine)
+
+static int s_test_crc32c_combine_large(struct aws_allocator *allocator, void *ctx) {
+    (void)ctx;
+    /* split a real buffer at various points, so that len2 has many different non-zero nibbles */
+    const size_t total = 1024 * 1024 + 4321;
+    uint8_t *data = aws_mem_acquire(allocator, total);
+    for (size_t i = 0; i < total; ++i) {
+        data[i] = (uint8_t)((i * 31) ^ (i >> 8));
+    }
+    const uint32_t expected = aws_checksums_crc32c(data, (int)total, 0);
+    const size_t splits[] = {0, 1, 15, 16, 17, 255, 4096, 65535, 65536, 0xABCDE, total - 1, total};
+    for (size_t i = 0; i < AWS_ARRAY_SIZE(splits); ++i) {
+        const size_t len2 = total - splits[i];
+        const uint32_t crc1 = aws_checksums_crc32c(data, (int)splits[i], 0);
+        const uint32_t crc2 = aws_checksums_crc32c(data + splits[i], (int)len2, 0);
+        ASSERT_HEX_EQUALS(expected, aws_checksums_crc32c_combine(crc1, crc2, len2));
+        ASSERT_HEX_EQUALS(expected, aws_checksums_crc32c_combine_sw(crc1, crc2, len2));
+    }
+    aws_mem_release(allocator, data);
+
+    /* len2 too large to checksum for real: shifting by a then b must equal shifting by a + b */
+    const uint64_t lengths[] = {UINT32_MAX, 1ULL << 32, (5ULL << 40) + 12345, 0x7EDCBA9876543210ULL};
+    for (size_t i = 0; i < AWS_ARRAY_SIZE(lengths); ++i) {
+        const uint64_t a = lengths[i];
+        const uint64_t b = 0x123456789ULL;
+        const uint32_t in_two_steps =
+            aws_checksums_crc32c_combine_sw(aws_checksums_crc32c_combine_sw(expected, 0, a), 0, b);
+        ASSERT_HEX_EQUALS(in_two_steps, aws_checksums_crc32c_combine_sw(expected, 0, a + b));
+        ASSERT_HEX_EQUALS(in_two_steps, aws_checksums_crc32c_combine(expected, 0, a + b));
+    }
+    return AWS_OP_SUCCESS;
+}
+AWS_TEST_CASE(test_crc32c_combine_large, s_test_crc32c_combine_large)
