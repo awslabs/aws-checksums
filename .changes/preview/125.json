@@ -1,0 +1,5 @@
+{
+  "pr": 125,
+  "type": "fix",
+  "summary": "CRC32, CRC32C and CRC64-NVME combine no longer take time proportional to the data length on compilers without `__int128`, such as MSVC, and the software implementation is about 1.5x faster on other compilers. Also fixes incorrect CRC64-NVME combine results on ARM for lengths of 2^63 bytes or more."
+}

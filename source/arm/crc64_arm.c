@@ -226,7 +226,7 @@ static inline uint64_t barrett_reduce_refl(const poly64x2_t kp_poly_mu, poly64x2
     return vgetq_lane_u64(vreinterpretq_u64_p64(result), 1);
 }
 
-static inline poly64x2_t shift_crc_pmull(poly64x2_t shifted_crc, int64_t length) {
+static inline poly64x2_t shift_crc_pmull(poly64x2_t shifted_crc, uint64_t length) {
     int nibble_idx = 0;
     while (length > 0) {
         uint8_t nibble_len = length & 0xf;

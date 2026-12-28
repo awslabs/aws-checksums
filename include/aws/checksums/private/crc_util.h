@@ -125,8 +125,14 @@ static inline bool aws_cpu_has_vpclmulqdq_cached(void) {
     return s_detected_vpclmulqdq;
 }
 
-#if defined(__SIZEOF_INT128__)
-__uint128_t aws_checksums_multiply_mod_p_reflected(const __uint128_t poly, __uint128_t a, __uint128_t b);
-#endif
+/**
+ * Multiplies two bit-reflected polynomials modulo P(x), for any CRC of up to 64 bits.
+ * The result has an extra factor of x, which the pre-computed shift factors compensate for by having their exponents
+ * reduced by 1.
+ *
+ * @param poly bit-reflected P(x), without its highest degree term (e.g. 0xEDB88320 for CRC32)
+ * @param hi_bit highest bit of the CRC (e.g. 1 << 31 for CRC32)
+ */
+uint64_t aws_checksums_multiply_mod_p_reflected(uint64_t poly, uint64_t hi_bit, uint64_t a, uint64_t b);
 
 #endif /* AWS_CHECKSUMS_PRIVATE_CRC_UTIL_H */
