@@ -1,0 +1,5 @@
+{
+  "pr": 126,
+  "type": "fix",
+  "summary": "missing aws-c-common dependency in installed CMake config"
+}
