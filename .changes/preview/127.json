@@ -1,0 +1,5 @@
+{
+  "pr": 127,
+  "type": "fix",
+  "summary": "add pmul/clmul versions for crc64/crc32 combine"
+}
