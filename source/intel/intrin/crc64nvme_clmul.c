@@ -143,14 +143,17 @@ uint64_t aws_checksums_crc64nvme_combine_clmul(uint64_t crc1, uint64_t crc2, uin
         return crc1;
     }
 
+    // Pointer to const, because passing a non-const 2d array as a const parameter is an error in gcc with -Wpedantic
+    const aws_checksums_crc64_constants_t *constants = &aws_checksums_crc64nvme_constants;
+
     // Load the bit-reflected CRC into the upper half of the register
     __m128i shifted_crc = _mm_bslli_si128(_mm_cvtsi64_si128((int64_t)crc1), 8);
 
     // Shift the CRC by the given length
-    shifted_crc = shift_crc_clmul(shifted_crc, len2, aws_checksums_crc64nvme_constants.shift_factors);
+    shifted_crc = shift_crc_clmul(shifted_crc, len2, constants->shift_factors);
 
     // Barrett modular reduction
-    const __m128i mu_poly = load_xmm(aws_checksums_crc64nvme_constants.mu_poly);
+    const __m128i mu_poly = load_xmm(constants->mu_poly);
     // Multiply the lower half of the shifted crc by mu
     __m128i mul_by_mu = _mm_clmulepi64_si128(mu_poly, shifted_crc, 0x00);
     // Multiply the lower half of the mul_by_mu result by poly (it's in the upper half)
