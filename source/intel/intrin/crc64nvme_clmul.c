@@ -9,17 +9,10 @@
 // msvc compilers older than 2019 are missing some intrinsics. Gate those off.
 #if defined(AWS_ARCH_INTEL_X64) && defined(AWS_HAVE_CLMUL) && !(defined(_MSC_VER) && _MSC_VER < 1920)
 
-#    include <emmintrin.h>
-#    include <immintrin.h>
-#    include <smmintrin.h>
-#    include <wmmintrin.h>
+#    include <aws/checksums/private/crc_intel_clmul.h>
 
-#    define load_xmm(ptr) _mm_loadu_si128((const __m128i *)(const void *)(ptr))
 #    define mask_high_bytes(xmm, count)                                                                                \
         _mm_and_si128((xmm), load_xmm(aws_checksums_masks_shifts[3] + (intptr_t)(count)))
-#    define cmull_xmm_hi(xmm1, xmm2) _mm_clmulepi64_si128((xmm1), (xmm2), 0x11)
-#    define cmull_xmm_lo(xmm1, xmm2) _mm_clmulepi64_si128((xmm1), (xmm2), 0x00)
-#    define cmull_xmm_pair(xmm1, xmm2) _mm_xor_si128(cmull_xmm_hi((xmm1), (xmm2)), cmull_xmm_lo((xmm1), (xmm2)))
 
 uint64_t aws_checksums_crc64nvme_intel_clmul(const uint8_t *input, int length, uint64_t previous_crc64) {
 
@@ -142,6 +135,31 @@ uint64_t aws_checksums_crc64nvme_intel_clmul(const uint8_t *input, int length, u
     __m128i reduced = _mm_xor_si128(_mm_xor_si128(a1, _mm_bslli_si128(mul_by_mu, 8)), mul_by_poly);
     // After the XORs, the CRC falls in the upper half of the register - invert the bits before returning the crc
     return ~(uint64_t)_mm_extract_epi64(reduced, 1);
+}
+
+/** Combine CRC64NVME checksums using clmul instructions. */
+uint64_t aws_checksums_crc64nvme_combine_clmul(uint64_t crc1, uint64_t crc2, uint64_t len2) {
+    if (AWS_UNLIKELY(len2 == 0)) {
+        return crc1;
+    }
+
+    // Load the bit-reflected CRC into the upper half of the register
+    __m128i shifted_crc = _mm_bslli_si128(_mm_cvtsi64_si128((int64_t)crc1), 8);
+
+    // Shift the CRC by the given length
+    shifted_crc = shift_crc_clmul(shifted_crc, len2, aws_checksums_crc64nvme_constants.shift_factors);
+
+    // Barrett modular reduction
+    const __m128i mu_poly = load_xmm(aws_checksums_crc64nvme_constants.mu_poly);
+    // Multiply the lower half of the shifted crc by mu
+    __m128i mul_by_mu = _mm_clmulepi64_si128(mu_poly, shifted_crc, 0x00);
+    // Multiply the lower half of the mul_by_mu result by poly (it's in the upper half)
+    __m128i mul_by_poly = _mm_clmulepi64_si128(mu_poly, mul_by_mu, 0x01);
+    // Left shift mul_by_mu to get the low half into the upper half and XOR all the upper halves
+    __m128i reduced = _mm_xor_si128(_mm_xor_si128(shifted_crc, _mm_bslli_si128(mul_by_mu, 8)), mul_by_poly);
+
+    // Reduction result is the upper half
+    return (uint64_t)_mm_extract_epi64(reduced, 1) ^ crc2;
 }
 
 #endif /* defined(AWS_ARCH_INTEL_X64) && defined(AWS_HAVE_CLMUL) && !(defined(_MSC_VER) && _MSC_VER < 1920) */

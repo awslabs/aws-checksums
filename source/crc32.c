@@ -599,13 +599,42 @@ void aws_checksums_crc32_init(void) {
 #endif
     }
 
-    /* SW for now. still need to add hw versions. */
     if (s_crc32_combine_fn_ptr == NULL) {
+#if defined(AWS_USE_CPU_EXTENSIONS) && defined(AWS_ARCH_INTEL_X64) && defined(AWS_HAVE_CLMUL) &&                       \
+    !(defined(_MSC_VER) && _MSC_VER < 1920)
+        if (aws_cpu_has_feature(AWS_CPU_FEATURE_CLMUL) && aws_cpu_has_feature(AWS_CPU_FEATURE_SSE_4_2)) {
+            s_crc32_combine_fn_ptr = aws_checksums_crc32_combine_clmul;
+        } else {
+            s_crc32_combine_fn_ptr = aws_checksums_crc32_combine_sw;
+        }
+#elif defined(AWS_USE_CPU_EXTENSIONS) && defined(AWS_ARCH_ARM64) && defined(AWS_HAVE_ARMv8_1)
+        if (aws_cpu_has_feature(AWS_CPU_FEATURE_ARM_PMULL)) {
+            s_crc32_combine_fn_ptr = aws_checksums_crc32_combine_arm_pmull;
+        } else {
+            s_crc32_combine_fn_ptr = aws_checksums_crc32_combine_sw;
+        }
+#else
         s_crc32_combine_fn_ptr = aws_checksums_crc32_combine_sw;
+#endif
     }
 
     if (s_crc32c_combine_fn_ptr == NULL) {
+#if defined(AWS_USE_CPU_EXTENSIONS) && defined(AWS_ARCH_INTEL_X64) && defined(AWS_HAVE_CLMUL) &&                       \
+    !(defined(_MSC_VER) && _MSC_VER < 1920)
+        if (aws_cpu_has_feature(AWS_CPU_FEATURE_CLMUL) && aws_cpu_has_feature(AWS_CPU_FEATURE_SSE_4_2)) {
+            s_crc32c_combine_fn_ptr = aws_checksums_crc32c_combine_clmul;
+        } else {
+            s_crc32c_combine_fn_ptr = aws_checksums_crc32c_combine_sw;
+        }
+#elif defined(AWS_USE_CPU_EXTENSIONS) && defined(AWS_ARCH_ARM64) && defined(AWS_HAVE_ARMv8_1)
+        if (aws_cpu_has_feature(AWS_CPU_FEATURE_ARM_PMULL)) {
+            s_crc32c_combine_fn_ptr = aws_checksums_crc32c_combine_arm_pmull;
+        } else {
+            s_crc32c_combine_fn_ptr = aws_checksums_crc32c_combine_sw;
+        }
+#else
         s_crc32c_combine_fn_ptr = aws_checksums_crc32c_combine_sw;
+#endif
     }
 }
 
