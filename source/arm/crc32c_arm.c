@@ -4,12 +4,12 @@
  */
 
 /* No intrinsics defined for 32-bit MSVC */
-#if (defined(_M_ARM64) || defined(__aarch64__) || defined(__arm__))
+#if (defined(_M_ARM64) || defined(__aarch64__) || defined(__arm__) || defined(_M_ARM64EC) || defined(_ARM64EC_))
 #    include <aws/checksums/private/crc32_priv.h>
 /* clang-cl defines _M_ARM64, but it is clang underneath: the CRC intrinsics come from
  * clang's <arm_acle.h> rather than MSVC's <arm64_neon.h>, and prefetch is spelled
  * __builtin_prefetch rather than MSVC's __prefetch. */
-#    if defined(_M_ARM64) && !defined(__clang__)
+#    if (defined(_M_ARM64) || defined(_M_ARM64EC) || defined(_ARM64EC_)) && !defined(__clang__)
 #        include <arm64_neon.h>
 #        define PREFETCH(p) __prefetch(p)
 #    else
