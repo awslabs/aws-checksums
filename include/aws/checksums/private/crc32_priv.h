@@ -27,6 +27,9 @@ AWS_CHECKSUMS_API uint32_t aws_checksums_crc32c_combine_sw(uint32_t crc1, uint32
 #if defined(AWS_USE_CPU_EXTENSIONS) && defined(AWS_ARCH_ARM64)
 uint32_t aws_checksums_crc32_armv8(const uint8_t *input, int length, uint32_t previous_crc32);
 uint32_t aws_checksums_crc32c_armv8(const uint8_t *input, int length, uint32_t previous_crc32c);
+
+uint32_t aws_checksums_crc32_combine_arm_pmull(uint32_t crc1, uint32_t crc2, uint64_t len2);
+uint32_t aws_checksums_crc32c_combine_arm_pmull(uint32_t crc1, uint32_t crc2, uint64_t len2);
 #elif defined(AWS_USE_CPU_EXTENSIONS) && defined(AWS_ARCH_INTEL)
 #    if defined(AWS_ARCH_INTEL_X64)
 typedef uint64_t *slice_ptr_type;
@@ -46,6 +49,11 @@ uint32_t aws_checksums_crc32c_intel_avx512_with_sse_fallback(
     const uint8_t *input,
     int length,
     uint32_t previous_crc32c);
+
+#    if defined(AWS_ARCH_INTEL_X64) && defined(AWS_HAVE_CLMUL) && !(defined(_MSC_VER) && _MSC_VER < 1920)
+uint32_t aws_checksums_crc32_combine_clmul(uint32_t crc1, uint32_t crc2, uint64_t len2);
+uint32_t aws_checksums_crc32c_combine_clmul(uint32_t crc1, uint32_t crc2, uint64_t len2);
+#    endif
 
 #endif
 

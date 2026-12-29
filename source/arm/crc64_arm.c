@@ -8,14 +8,12 @@
 
 #if INTPTR_MAX == INT64_MAX && defined(AWS_HAVE_ARMv8_1)
 
-#    include <arm_neon.h>
+#    include <aws/checksums/private/crc_arm_pmull.h>
 
 // Load a uint8x16_t neon register from uint8_t pointer
 #    define load_u8(uint8_t_ptr) vld1q_u8((uint8_t_ptr))
 // Load a poly64x2_t neon register from a uint8_t pointer
 #    define load_p64_u8(uint8_t_ptr) vreinterpretq_p64_u8(load_u8(uint8_t_ptr))
-// Load a poly64x2_t neon register from a uint64_t pointer
-#    define load_p64(uint64_t_ptr) vreinterpretq_p64_u64(vld1q_u64((uint64_t_ptr)))
 // Mask the bytes in a neon uint8x16_t register and preserve 0 to 15 least significant bytes.
 #    define mask_low_u8(u8, count) vandq_u8(u8, load_u8(aws_checksums_masks_shifts[5] - (intptr_t)(count)))
 // Mask the bytes in a neon uint8x16_t register and preserve 0 to 15 most significant bytes.
@@ -31,13 +29,6 @@
 // Right shift a neon poly64x2_t register 0 to 15 bytes - imm must be an immediate constant
 #    define right_shift_imm_p64(poly, imm)                                                                             \
         vreinterpretq_p64_u8(vextq_u8(vreinterpretq_u8_p64(poly), vdupq_n_u8(0), imm))
-// Carryless multiply the lower 64-bit halves of two poly64x2_t neon registers
-#    define pmull_lo(a, b)                                                                                             \
-        (vreinterpretq_p64_p128(vmull_p64((poly64_t)vreinterpretq_p128_p64(a), (poly64_t)vreinterpretq_p128_p64(b))))
-// Carryless multiply the upper 64-bit halves of two poly64x2_t neon registers
-#    define pmull_hi(a, b) (vreinterpretq_p64_p128(vmull_high_p64((a), (b))))
-// XOR two neon poly64x2_t registers
-#    define xor_p64(a, b) vreinterpretq_p64_u8(veorq_u8(vreinterpretq_u8_p64(a), vreinterpretq_u8_p64(b)))
 #    if defined(__ARM_FEATURE_SHA3)
 // The presence of the ARM SHA3 feature also implies the three-way xor instruction
 #        define xor3_p64(a, b, c)                                                                                      \
@@ -226,38 +217,22 @@ static inline uint64_t barrett_reduce_refl(const poly64x2_t kp_poly_mu, poly64x2
     return vgetq_lane_u64(vreinterpretq_u64_p64(result), 1);
 }
 
-static inline poly64x2_t shift_crc_pmull(poly64x2_t shifted_crc, uint64_t length) {
-    int nibble_idx = 0;
-    while (length > 0) {
-        uint8_t nibble_len = length & 0xf;
-        if (nibble_len) {
-            // Get the pair of 4 bit nibble shift factors for the least significant 4 bits in the length
-            poly64x2_t shift_factors =
-                load_p64(aws_checksums_crc64nvme_constants.shift_factors[nibble_idx][nibble_len]);
-            // Multiply both halves of the shifted value with the pair of pre-computed constants and fold them together
-            shifted_crc = xor_p64(pmull_lo(shifted_crc, shift_factors), pmull_hi(shifted_crc, shift_factors));
-        }
-        // advance the nibble index and right shift the length for the next 4 bit nibble
-        nibble_idx++;
-        length >>= 4;
-    }
-    // Caller is responsible for modular reduction
-    return shifted_crc;
-}
-
 uint64_t aws_checksums_crc64nvme_combine_arm_pmull(uint64_t crc1, uint64_t crc2, uint64_t len2) {
     if (AWS_UNLIKELY(len2 == 0)) {
         return crc1;
     }
 
+    // Pointer to const, because passing a non-const 2d array as a const parameter is an error in gcc with -Wpedantic
+    const aws_checksums_crc64_constants_t *constants = &aws_checksums_crc64nvme_constants;
+
     // Load the bit-reflected CRC into the upper half of the register
     poly64x2_t shifted_crc = vcombine_p64(vcreate_p64(0), vcreate_p64(crc1));
 
     // shift the CRC by the given length
-    shifted_crc = shift_crc_pmull(shifted_crc, len2);
+    shifted_crc = shift_crc_pmull(shifted_crc, len2, constants->shift_factors);
 
     // Barrett modular reduction
-    crc1 = barrett_reduce_refl(load_p64(aws_checksums_crc64nvme_constants.mu_poly), shifted_crc);
+    crc1 = barrett_reduce_refl(load_p64(constants->mu_poly), shifted_crc);
 
     return crc1 ^ crc2;
 }

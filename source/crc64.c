@@ -416,14 +416,21 @@ void aws_checksums_crc64_init(void) {
     }
 
     if (s_crc64nvme_combine_fn_ptr == NULL) {
-        // arm only fancy version for now. still need to implement x64
-#if defined(AWS_USE_CPU_EXTENSIONS) && defined(AWS_ARCH_ARM64) && defined(AWS_HAVE_ARMv8_1)
+#if defined(AWS_USE_CPU_EXTENSIONS) && defined(AWS_ARCH_INTEL_X64) && defined(AWS_HAVE_CLMUL) &&                       \
+    defined(AWS_HAVE_AVX2_INTRINSICS) && !(defined(_MSC_VER) && _MSC_VER < 1920)
+        // only needs clmul, but the file it is in is compiled with avx2 enabled
+        if (aws_cpu_has_feature(AWS_CPU_FEATURE_CLMUL) && aws_cpu_has_feature(AWS_CPU_FEATURE_AVX2)) {
+            s_crc64nvme_combine_fn_ptr = aws_checksums_crc64nvme_combine_clmul;
+        } else {
+            s_crc64nvme_combine_fn_ptr = aws_checksums_crc64nvme_combine_sw;
+        }
+#elif defined(AWS_USE_CPU_EXTENSIONS) && defined(AWS_ARCH_ARM64) && defined(AWS_HAVE_ARMv8_1)
         if (aws_cpu_has_feature(AWS_CPU_FEATURE_ARM_PMULL)) {
             s_crc64nvme_combine_fn_ptr = aws_checksums_crc64nvme_combine_arm_pmull;
         } else {
             s_crc64nvme_combine_fn_ptr = aws_checksums_crc64nvme_combine_sw;
         }
-#else // this branch being taken means it's not arm64 and not intel with avx extensions
+#else // no hardware version for this platform or compiler
         s_crc64nvme_combine_fn_ptr = aws_checksums_crc64nvme_combine_sw;
 #endif
     }

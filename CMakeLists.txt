@@ -113,11 +113,13 @@ if (USE_CPU_EXTENSIONS)
 
         if (AWS_HAVE_CLMUL)
             simd_append_source_and_features(${PROJECT_NAME} "source/intel/intrin/crc64nvme_clmul.c" ${AWS_AVX2_FLAG} ${AWS_CLMUL_FLAG} ${AWS_SSE4_2_FLAG})
+            simd_append_source_and_features(${PROJECT_NAME} "source/intel/intrin/crc32_combine_clmul.c" ${AWS_CLMUL_FLAG} ${AWS_SSE4_2_FLAG})
         endif()
 
 
     elseif(AWS_ARCH_ARM64 OR (AWS_ARCH_ARM32 AND AWS_HAVE_ARM32_CRC))
         simd_append_source_and_features(${PROJECT_NAME} "source/arm/crc32c_arm.c" ${AWS_ARMv8_1_FLAG})
+        simd_append_source_and_features(${PROJECT_NAME} "source/arm/crc32_combine_arm.c" ${AWS_ARMv8_1_FLAG})
         simd_append_source_and_features(${PROJECT_NAME} "source/arm/crc64_arm.c" ${AWS_ARMv8_1_FLAG})
 
         if (MSVC)
